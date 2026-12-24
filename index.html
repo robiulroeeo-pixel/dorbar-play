@@ -1485,7 +1485,7 @@
     { id:'imagegen', kind:'app', icon:'imagegen', name:'Image Generator', cat:'ছবি বানানোর অ্যাপ', status:'open',
       desc:'কী ছবি চাও লিখলেই Dorbar Play ছবি বানিয়ে দেবে। বাস্তব, কার্টুন, অ্যানিমে বা পোস্টার, পছন্দের ধরন আর আকার বেছে নাও, তারপর ছবি ডাউনলোড করে নাও। Panda চ্যাটেও ছবি বানাতে বলা যাবে।',
       meta:['ছবি বানানো','ডাউনলোড','পোস্টার','ওয়ালপেপার'] },
-    { id:'racer', kind:'game', icon:'racer', name:'Mountain Racer', cat:'রেসিং গেম · বান্দরবান', status:'making',
+    { id:'racer', kind:'game', icon:'racer', name:'Mountain Racer', cat:'রেসিং গেম · বান্দরবান', status:'open',link:'https://muse.ai/s/mountain-racer-bd6xi5xp6x02sp/ks9_XXi1FBPvvRZhEM16KUe4V4IfW-CWCJLoipWDS-Y',
       desc:'বান্দরবানের পাহাড়ি রাস্তায় মাল বোঝাই গাড়ি চালানোর গেম। কুয়াশা, বৃষ্টি, কাদা আর পাহাড়ি বাঁক সামলে বাজারে পৌঁছাতে হবে। গেমটা এখন তৈরি হচ্ছে, শেষ হলেই এখান থেকে সরাসরি খেলা যাবে।',
       meta:['পাহাড়ি রাস্তা','আবহাওয়া বদলায়','মাল পৌঁছানো'] },
     { id:'rickshaw', kind:'game', icon:'rickshaw', name:'Rickshaw Race Dhaka', cat:'রেসিং গেম · ঢাকা', status:'soon',
@@ -1618,6 +1618,7 @@
   function openApp(app){
     if(app.id === 'panda'){ openChat(); return; }
     if(app.id === 'imagegen'){ openImageGen(); return; }
+    if(app.link){window.open(app.link,'_blank','noopener');return;}
     currentApp = app;
     document.getElementById('sheetIcon').innerHTML = ICONS[app.icon];
     document.getElementById('sheetName').textContent = app.name;

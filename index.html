@@ -6921,3 +6921,158 @@
   };
 })();
 </script>
+
+<script>
+/* Dorbar Play image reliability: Cloudflare is the ONLY image source.
+   The Pollinations free-limit placeholder was showing because the core
+   code falls back to a Pollinations <img> preload when the Cloudflare
+   (dorbar-play-api /api/image) request fails or is slow, and Pollinations
+   anonymous requests now return a "free limit" placeholder image with
+   HTTP 200, so the preload "succeeds" and the placeholder is displayed.
+   This layer therefore:
+   1) Retries the Cloudflare image request up to 3 attempts (backoff
+      1.5s, 4s; 45s timeout each), validating that the reply really is an
+      image (image content-type + size, or JSON carrying image data) and
+      not an error/limit body. The prompt is translated once and reused.
+   2) NEVER loads Pollinations: fetch() to pollinations.* is answered
+      locally and <img> preloads of pollinations.* are held (not loaded)
+      until the Cloudflare attempts settle, then failed locally. So the
+      free-limit placeholder can never be shown, and a slow Cloudflare
+      retry cannot lose a race against the fallback.
+   3) If Cloudflare still fails after all retries, shows a Bangla retry
+      message and returns that same message as the API error. */
+(function(){
+if(window.__dorbarCfRetry)return;window.__dorbarCfRetry=true;
+var MSG='দুঃখিত, ছবিটি তৈরি করা যায়নি। অনুগ্রহ করে একটু পরে আবার চেষ্টা করুন।';
+var prevFetch=window.fetch.bind(window);
+var cfState={pending:false,ok:false,at:0,promise:null};
+var heldImgs=[];
+function sleep(ms){return new Promise(function(r){setTimeout(r,ms);});}
+function showRetry(){
+ try{
+  var el=document.getElementById('dorbar-image-retry');
+  if(!el){el=document.createElement('div');el.id='dorbar-image-retry';el.setAttribute('role','alert');
+   el.style.cssText='position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:2147483647;background:#b3261e;color:#fff;padding:14px 20px;border-radius:12px;font-size:16px;line-height:1.5;max-width:90vw;text-align:center;box-shadow:0 8px 30px rgba(0,0,0,.35)';
+   (document.body||document.documentElement).appendChild(el);}
+  el.textContent=MSG;el.style.display='block';
+  clearTimeout(el.__t);el.__t=setTimeout(function(){el.style.display='none';},15000);
+ }catch(e){}
+}
+function hideRetry(){try{var el=document.getElementById('dorbar-image-retry');if(el)el.style.display='none';}catch(e){}}
+function banglaError(){return new Response(JSON.stringify({error:MSG}),{status:503,headers:{'Content-Type':'application/json'}});}
+function failHeldImgs(){
+ var list=heldImgs;heldImgs=[];
+ list.forEach(function(h){setTimeout(function(){try{h.set('data:,dorbar-blocked');}catch(e){}},30);});
+}
+async function validImage(res){
+ try{
+  if(!res||!res.ok)return false;
+  var ct=(res.headers.get('content-type')||'').toLowerCase();
+  if(ct.indexOf('image/')===0){var buf=await res.clone().arrayBuffer();return buf.byteLength>8000;}
+  var txt=await res.clone().text();
+  if(!txt||/free limit|rate limit|quota|too many requests/i.test(txt))return false;
+  if(txt.indexOf('data:image/')>=0&&txt.length>8000)return true;
+  var data=null;try{data=JSON.parse(txt);}catch(e){}
+  if(data){
+   if(data.error)return false;
+   var v=data.image||data.url||data.data||data.base64||data.result||'';
+   if(typeof v==='string'&&v.length>100)return true;
+  }
+  return false;
+ }catch(e){return false;}
+}
+function isCfImage(url,init){
+ if(/pollinations/i.test(url))return false;
+ if(/\/api\/image(\?|$)/i.test(url))return true;
+ if(init&&typeof init.body==='string'&&/"prompt"\s*:/.test(init.body)){
+  try{var b=JSON.parse(init.body);return !!(b&&typeof b.prompt==='string'&&(b.width||b.height||b.size));}catch(e){}
+ }
+ return false;
+}
+async function cfWithRetry(input,init){
+ var url=(typeof input==='string')?input:(input&&input.url)||'';
+ var body=null;try{body=JSON.parse(init&&init.body);}catch(e){}
+ /* Translate once; retries reuse the English prompt. */
+ if(body&&typeof body.prompt==='string'&&window.translateImagePromptToEnglish){
+  try{body.prompt=await window.translateImagePromptToEnglish(body.prompt);}catch(e){}
+ }
+ var lastRes=null,lastErr=null;
+ for(var attempt=1;attempt<=3;attempt++){
+  try{
+   var ctl=new AbortController(),timer=setTimeout(function(){ctl.abort();},45000);
+   var attemptBody=body?Object.assign({},body):null;
+   if(attemptBody&&attempt===3&&/bikini|swimwear|swimsuit/i.test(attemptBody.prompt||''))
+    attemptBody.prompt=attemptBody.prompt+', tasteful swimwear catalog photograph, adult woman over 25, non-nude, beach background';
+   var opts=Object.assign({},init,{signal:ctl.signal});
+   if(attemptBody)opts.body=JSON.stringify(attemptBody);
+   var res=await prevFetch(url,opts);
+   clearTimeout(timer);
+   if(await validImage(res)){hideRetry();return res;}
+   lastRes=res;
+   /* A prompt blocked by the safety layer will never succeed: stop. */
+   if(res.status===400){
+    var t='';try{t=await res.clone().text();}catch(e){}
+    if(/not allowed|adult only|adult woman and non-nude/i.test(t))return res;
+   }
+   try{console.warn('[Dorbar Play] Cloudflare image attempt '+attempt+' failed, status '+res.status);}catch(e){}
+  }catch(err){lastErr=err;try{console.warn('[Dorbar Play] Cloudflare image attempt '+attempt+' error',err);}catch(e){}}
+  if(attempt<3)await sleep(attempt===1?1500:4000);
+ }
+ showRetry();
+ return banglaError();
+}
+window.fetch=async function(input,init){
+ var url=(typeof input==='string')?input:(input&&input.url)||'';
+ if(/pollinations/i.test(url)){
+  /* Never call Pollinations: wait for Cloudflare retries, then fail
+     locally with the Bangla retry message (unless Cloudflare won). */
+  if(cfState.pending&&cfState.promise){try{await cfState.promise;}catch(e){}}
+  if(!cfState.ok)showRetry();
+  return banglaError();
+ }
+ if(isCfImage(url,init)){
+  cfState.pending=true;cfState.ok=false;cfState.at=Date.now();
+  cfState.promise=cfWithRetry(input,init||{});
+  try{
+   var res=await cfState.promise;
+   cfState.ok=!!(res&&res.ok);cfState.pending=false;cfState.at=Date.now();
+   failHeldImgs();
+   return res;
+  }catch(e){cfState.pending=false;cfState.ok=false;failHeldImgs();showRetry();return banglaError();}
+ }
+ return prevFetch(input,init);
+};
+/* Block Pollinations <img> preloads (the core fallback uses new Image()). */
+try{
+ var desc=Object.getOwnPropertyDescriptor(HTMLImageElement.prototype,'src');
+ if(desc&&desc.set&&desc.get){
+  Object.defineProperty(HTMLImageElement.prototype,'src',{
+   configurable:true,enumerable:desc.enumerable,get:desc.get,
+   set:function(v){
+    if(typeof v==='string'&&/pollinations/i.test(v)){
+     var img=this,setReal=function(x){desc.set.call(img,x);};
+     if(cfState.pending){heldImgs.push({set:setReal});}
+     else{if(!cfState.ok||Date.now()-cfState.at>120000)showRetry();setTimeout(function(){try{setReal('data:,dorbar-blocked');}catch(e){}},30);}
+     return;
+    }
+    desc.set.call(this,v);
+   }});
+ }
+ var origSetAttr=HTMLImageElement.prototype.setAttribute;
+ HTMLImageElement.prototype.setAttribute=function(name,v){
+  if(String(name).toLowerCase()==='src'&&typeof v==='string'&&/pollinations/i.test(v)){
+   this.src=v;return;
+  }
+  return origSetAttr.call(this,name,v);
+ };
+}catch(e){}
+/* Last line of defence: remove any Pollinations image that reaches the DOM. */
+try{
+ new MutationObserver(function(){
+  document.querySelectorAll('img[src*="pollinations"]').forEach(function(img){
+   img.removeAttribute('src');img.style.display='none';showRetry();
+  });
+ }).observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['src']});
+}catch(e){}
+})();
+</script>

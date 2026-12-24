@@ -6781,3 +6781,143 @@
 </script>
 </body>
 </html>
+<script>
+/* Dorbar Play image prompts: Bangla -> English BEFORE Cloudflare.
+   The image model understands English, not Bangla, so "ফুল" must become
+   "flower" before the request leaves the browser. This layer intercepts
+   only image-generation requests (a JSON body with prompt + width/height,
+   or the Pollinations fallback URL):
+   1) A common Bangla + Roman-Bangla dictionary teaches exact words
+      (ফুল=flower, বিড়াল=cat, কুকুর=dog, বাঘ=tiger, বিকিনি=bikini, ...).
+   2) The FULL prompt is translated by Gemini via the existing Dorbar AI
+      backend (its preconnect origin), with dictionary meanings as hints.
+   3) If Gemini is unavailable, the dictionary translation is used.
+   Safety: tasteful bikini/swimwear prompts for an ADULT woman are allowed
+   and rewritten as adult, non-nude swimwear. Nude/explicit prompts, and
+   any minor/child/teen in a swimwear or sexual context, are blocked. */
+(function(){
+  if(window.__dorbarBnImagePrompt)return;window.__dorbarBnImagePrompt=true;
+  var BN_EN={
+    'ফুল':'flower','গোলাপ':'rose flower','সূর্যমুখী':'sunflower','শাপলা':'water lily flower','পদ্ম':'lotus flower','বেলি':'jasmine flower','জবা':'hibiscus flower','গাঁদা':'marigold flower','টিউলিপ':'tulip flower',
+    'বিড়াল':'cat','কুকুর':'dog','বাঘ':'tiger','সিংহ':'lion','হাতি':'elephant','ঘোড়া':'horse','গরু':'cow','ছাগল':'goat','ভেড়া':'sheep','খরগোশ':'rabbit','হরিণ':'deer','ভালুক':'bear','বানর':'monkey','শিয়াল':'fox','নেকড়ে':'wolf','পান্ডা':'panda','জিরাফ':'giraffe','জেব্রা':'zebra','উট':'camel','শূকর':'pig','ইঁদুর':'mouse',
+    'পাখি':'bird','কবুতর':'pigeon','তোতা':'parrot','ময়ূর':'peacock','পেঁচা':'owl','হাঁস':'duck','মুরগি':'chicken','কাক':'crow','ঈগল':'eagle','প্রজাপতি':'butterfly','মৌমাছি':'bee','মাছ':'fish','কচ্ছপ':'turtle','সাপ':'snake','ব্যাঙ':'frog','কুমির':'crocodile','হাঙর':'shark','তিমি':'whale','ডলফিন':'dolphin',
+    'প্রাপ্তবয়স্ক মহিলা':'adult woman','প্রাপ্তবয়স্ক নারী':'adult woman','প্রাপ্তবয়স্ক':'adult','মহিলা':'woman','নারী':'woman','যুবতী':'adult woman','সুন্দরী':'beautiful woman','মানুষ':'person','ছেলে':'boy','মেয়ে':'girl','শিশু':'child','বাচ্চা':'baby','পুরুষ':'man','রাজা':'king','রানী':'queen','বন্ধু':'friend','পরিবার':'family','মা':'mother','বাবা':'father',
+    'বিকিনি':'bikini','সাঁতারের পোশাক':'swimsuit','সুইমস্যুট':'swimsuit','সুইমওয়্যার':'swimwear','পোশাক':'clothing','শাড়ি':'saree','জামা':'dress',
+    'গাছ':'tree','পাতা':'leaf','বাগান':'garden','বন':'forest','জঙ্গল':'jungle','পাহাড়':'mountain','নদী':'river','সমুদ্র':'sea','সাগর':'ocean','হ্রদ':'lake','পুকুর':'pond','ঝর্ণা':'waterfall','মেঘ':'cloud','বৃষ্টি':'rain','সূর্য':'sun','চাঁদ':'moon','তারা':'star','আকাশ':'sky','রংধনু':'rainbow','তুষার':'snow','আগুন':'fire','ঘাস':'grass','মাঠ':'field','দ্বীপ':'island','মরুভূমি':'desert','সৈকত':'beach','গ্রাম':'village','শহর':'city','বাড়ি':'house','ঘর':'home','স্কুল':'school','মসজিদ':'mosque','মন্দির':'temple','সেতু':'bridge','রাস্তা':'road','নৌকা':'boat','জাহাজ':'ship','গাড়ি':'car','বাস':'bus','ট্রেন':'train','বিমান':'airplane','সাইকেল':'bicycle','রিকশা':'rickshaw',
+    'আপেল':'apple','কলা':'banana','আম':'mango','কমলা':'orange','আঙুর':'grapes','তরমুজ':'watermelon','আনারস':'pineapple','স্ট্রবেরি':'strawberry','ভাত':'rice','রুটি':'bread','কেক':'cake','চা':'tea','কফি':'coffee','দুধ':'milk','ডিম':'egg','সবজি':'vegetables','ফল':'fruit',
+    'লাল':'red','নীল':'blue','সবুজ':'green','হলুদ':'yellow','সাদা':'white','কালো':'black','গোলাপি':'pink','বেগুনি':'purple','সোনালি':'golden','রূপালি':'silver','বাদামি':'brown','ধূসর':'gray','রঙিন':'colorful',
+    'বড়':'big','ছোট':'small','সুন্দর':'beautiful','কিউট':'cute','খুশি':'happy','দুঃখী':'sad','হাসি':'smiling','ঘুমন্ত':'sleeping','দৌড়াচ্ছে':'running','খেলছে':'playing','উড়ছে':'flying','সাঁতার কাটছে':'swimming','বসে আছে':'sitting','দাঁড়িয়ে আছে':'standing','নাচছে':'dancing','গাইছে':'singing','পড়ছে':'reading','খাচ্ছে':'eating',
+    'সকাল':'morning','বিকেল':'afternoon','সন্ধ্যা':'evening','রাত':'night','দিন':'day','সূর্যাস্ত':'sunset','সূর্যোদয়':'sunrise','বসন্ত':'spring','শীত':'winter','গ্রীষ্ম':'summer',
+    'একটা':'a','একটি':'a','দুটি':'two','দুইটা':'two','তিনটা':'three','অনেক':'many','সাথে':'with','পাশে':'beside','উপরে':'on top of','নিচে':'under','ভিতরে':'inside','সামনে':'in front of','পেছনে':'behind'
+  };
+  var ROMAN_EN={ful:'flower',phul:'flower',golap:'rose flower',biral:'cat',kukur:'dog',bagh:'tiger',singho:'lion',hati:'elephant',ghora:'horse',goru:'cow',chagol:'goat',horin:'deer',banor:'monkey',pakhi:'bird',projapoti:'butterfly',mach:'fish',manush:'person',chele:'boy',meye:'girl',shishu:'child',bachcha:'baby',mohila:'woman',nari:'woman',praptoboyosko:'adult',bikini:'bikini',gach:'tree',bagan:'garden',pahar:'mountain',nodi:'river',somudro:'sea',megh:'cloud',brishti:'rain',surjo:'sun',chand:'moon',tara:'star',akash:'sky',bari:'house',gram:'village',shohor:'city',nouka:'boat',gari:'car',lal:'red',nil:'blue',sobuj:'green',holud:'yellow',sada:'white',kalo:'black',golapi:'pink',beguni:'purple',boro:'big',choto:'small',sundor:'beautiful',sundori:'beautiful woman',khushi:'happy',ekta:'a',ekti:'a',sathe:'with',pashe:'beside',shoikot:'beach'};
+  var COMMANDS=['ছবি আঁকো','ছবি বানাও','ছবি তৈরি করো','ছবি তৈরি করুন','ছবি দাও','একটা ছবি','একটি ছবি','আঁকো','বানাও','তৈরি করো','তৈরি করুন','দেখাও','ছবি','draw a picture of','draw an image of','make a picture of','create an image of','picture of','image of'];
+  function hasBangla(s){return /[\u0980-\u09FF]/.test(String(s||''));}
+  function hasRomanBangla(s){return Object.keys(ROMAN_EN).some(function(k){return new RegExp('\\b'+k+'\\b','i').test(String(s||''));});}
+  function clean(s){return String(s||'').replace(/[\u0980-\u09FF]+/g,' ').replace(/\s+/g,' ').replace(/^[\s,.:;"'\-]+|[\s,.:;"'\-]+$/g,'').trim();}
+  function dictionaryTranslate(text){
+    var out=' '+String(text||'')+' ',known=[];
+    COMMANDS.forEach(function(c){out=out.split(c).join(' ');});
+    Object.keys(BN_EN).sort(function(a,b){return b.length-a.length;}).forEach(function(k){
+      if(out.indexOf(k)>=0){known.push(BN_EN[k]);out=out.split(k).join(' '+BN_EN[k]+' ');}
+    });
+    Object.keys(ROMAN_EN).forEach(function(k){
+      var re=new RegExp('\\b'+k+'\\b','gi');
+      if(re.test(out)){known.push(ROMAN_EN[k]);out=out.replace(re,' '+ROMAN_EN[k]+' ');}
+    });
+    return {text:clean(out),known:known};
+  }
+  /* --- safety: adult swimwear allowed, nude / minors blocked --- */
+  function blockedReason(prompt){
+    var p=String(prompt||''),low=p.toLowerCase();
+    if(/\b(nude|nudity|naked|topless|bottomless|porn|pornographic|explicit|erotic|sex|sexual|nsfw|onlyfans)\b/.test(low))return 'nude/explicit content is not allowed';
+    if(/(নগ্ন|উলঙ্গ|ল্যাংটা|নগ্নতা|যৌন|পর্ন)/.test(p))return 'nude/explicit content is not allowed';
+    var swim=/(bikini|swimwear|swimsuit|swimming costume|বিকিনি|সাঁতারের পোশাক|সুইমস্যুট|সুইমওয়্যার)/i.test(p);
+    var minor=/\b(minor|underage|child|children|kid|kids|teen|teenager|teenage|preteen|schoolgirl|schoolboy|loli|young girl|little girl|baby girl)\b/.test(low)||/(শিশু|বাচ্চা|কিশোরী|কিশোর|অপ্রাপ্তবয়স্ক)/.test(p)||/\b(1[0-7]|[1-9])\s*(yo|y\.o\.|years? old)\b/.test(low);
+    if(swim&&minor)return 'swimwear prompts are strictly adult only';
+    if(swim&&/\bgirl\b/.test(low)&&!/\badult\b/.test(low))return 'swimwear prompts are strictly adult only; say adult woman';
+    return '';
+  }
+  function makeAdultSwimwearSafe(en,original){
+    var p=String(original||'')+' '+String(en||'');
+    if(/(bikini|swimwear|swimsuit|বিকিনি|সাঁতারের পোশাক|সুইমস্যুট)/i.test(p)){
+      en=clean(en).replace(/\bgirl\b/gi,'adult woman').replace(/\bsexy\b/gi,'tasteful');
+      if(!/\badult\b/i.test(en))en='adult woman over 25, '+en;
+      if(!/\bwoman\b/i.test(en))en=en+', adult woman';
+      en+=', wearing a bikini swimsuit, tasteful non-nude swimwear photo, fully clothed in swimwear';
+    }
+    return en;
+  }
+  var originalFetch=window.fetch.bind(window);
+  function aiOrigins(){
+    var origins=[];
+    try{document.querySelectorAll('link[rel="preconnect"]').forEach(function(l){if(l.href&&/dor/i.test(l.href)&&!/image|pollinations/i.test(l.href))origins.push(l.href.replace(/\/$/,''));});}catch(e){}
+    return origins;
+  }
+  async function geminiTranslate(original,hints){
+    var instruction='Translate this Bangla / Roman-Bangla image prompt into ONE short, clear English image-generation prompt. Reply with ONLY the English prompt, no explanation, no quotes, no Bangla. Keep every subject, colour, count and place. Exact meanings: ফুল=flower, বিড়াল=cat, কুকুর=dog, বাঘ=tiger, সিংহ=lion, হাতি=elephant, পাখি=bird, গাছ=tree, নদী=river, পাহাড়=mountain, মহিলা/নারী=woman, প্রাপ্তবয়স্ক=adult, বিকিনি=bikini, সাঁতারের পোশাক=swimsuit, সৈকত=beach, লাল=red, নীল=blue, সবুজ=green, হলুদ=yellow, সুন্দর=beautiful, বড়=big, ছোট=small. Bikini/swimwear is allowed ONLY for an adult woman and must be written as tasteful non-nude swimwear; never output nude, minor, child or teen content.'+(hints.length?(' Dictionary found in this prompt: '+hints.join(', ')+'.'):'')+' Prompt: '+original;
+    var origins=aiOrigins(),paths=['/chat','/api/chat','/gemini','/'];
+    for(var i=0;i<origins.length;i++)for(var j=0;j<paths.length;j++){
+      try{
+        var ctl=new AbortController(),timer=setTimeout(function(){ctl.abort();},20000);
+        var res=await originalFetch(origins[i]+paths[j],{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt:instruction,system:'You are a precise Bangla-to-English translator for image prompts. Output only the English prompt.',history:[],userId:'image-prompt-translate'}),signal:ctl.signal});
+        clearTimeout(timer);
+        if(!res.ok)continue;
+        var data=await res.json().catch(function(){return null;});
+        var reply=(data&&(data.reply||data.text||data.response||data.answer||data.message))||'';
+        var en=clean(String(reply).replace(/^(english|prompt|translation)\s*:\s*/i,''));
+        if(en&&/[A-Za-z]{2,}/.test(en)&&en.length<400)return en;
+      }catch(e){/* try next candidate, then dictionary */}
+    }
+    return '';
+  }
+  async function translateImagePromptToEnglish(prompt){
+    var original=String(prompt||'').trim();
+    if(!original)return original;
+    if(!hasBangla(original)&&!hasRomanBangla(original))return makeAdultSwimwearSafe(original,original);
+    var dict=dictionaryTranslate(original),en='';
+    try{en=await geminiTranslate(original,dict.known);}catch(e){}
+    if(!en||!/[A-Za-z]{2,}/.test(en))en=dict.text;
+    if(!en||!/[A-Za-z]{2,}/.test(en))en=dict.known.length?('a '+dict.known.join(' ')):'a beautiful scene';
+    dict.known.forEach(function(term){
+      var head=term.split(' ')[term.split(' ').length-1];
+      if(en.toLowerCase().indexOf(head)<0)en+=', '+term;
+    });
+    return makeAdultSwimwearSafe(en.slice(0,300),original);
+  }
+  window.translateImagePromptToEnglish=translateImagePromptToEnglish;
+  function blockedResponse(reason){
+    return new Response(JSON.stringify({error:reason||'This image prompt is not allowed. Swimwear prompts must be for an adult woman and non-nude.'}),{status:400,headers:{'Content-Type':'application/json'}});
+  }
+  window.fetch=async function(input,init){
+    try{
+      var url=(typeof input==='string')?input:(input&&input.url)||'';
+      /* Pollinations fallback: prompt is in the URL path */
+      if(/pollinations/i.test(url)&&/\/prompt\//.test(url)){
+        var m=url.match(/^(.*\/prompt\/)([^?]+)(.*)$/);
+        if(m){
+          var decoded=decodeURIComponent(m[2]);
+          var reason0=blockedReason(decoded);
+          if(reason0)return blockedResponse(reason0);
+          var en0=await translateImagePromptToEnglish(decoded);
+          try{console.log('[Dorbar Play] image prompt:',decoded,'=>',en0);}catch(e){}
+          return originalFetch(m[1]+encodeURIComponent(en0)+m[3],init);
+        }
+      }
+      /* Cloudflare image worker: JSON body {prompt,width,height,...} */
+      if(init&&typeof init.body==='string'&&/"prompt"\s*:/.test(init.body)){
+        var body=null;try{body=JSON.parse(init.body);}catch(e){}
+        if(body&&typeof body.prompt==='string'&&(body.width||body.height||body.size||/image/i.test(url))){
+          var reason=blockedReason(body.prompt);
+          if(reason)return blockedResponse(reason);
+          var english=await translateImagePromptToEnglish(body.prompt);
+          try{console.log('[Dorbar Play] image prompt:',body.prompt,'=>',english);}catch(e){}
+          body.prompt=english;
+          init=Object.assign({},init,{body:JSON.stringify(body)});
+        }
+      }
+    }catch(e){/* never break image generation because of translation */}
+    return originalFetch(input,init);
+  };
+})();
+</script>

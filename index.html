@@ -3585,6 +3585,9 @@
      and must never throw: chat, voice notes and calls all call it after
      a successful reply, and a throw here used to turn that good reply
      into the Sorry, no reply error. */
+  function historyKey(){ try{ return 'dorbarPandaHistory:'+((typeof currentUser!=='undefined'&&currentUser&&currentUser.name)||'guest'); }catch(e){ return 'dorbarPandaHistory:guest'; } }
+  function saveHistory(){ try{ window.localStorage.setItem(historyKey(), JSON.stringify(brainState.history.slice(-40))); }catch(e){} }
+  function restoreHistory(){ try{ var raw=window.localStorage.getItem(historyKey()); if(raw){ var arr=JSON.parse(raw); if(Array.isArray(arr)&&arr.length) brainState.history=arr.slice(-40); } }catch(e){} }
   function noteHistory(userText, replyText){
     try {
       if(userText) brainState.history.push({ role:'user', content:String(userText) });
@@ -3592,6 +3595,7 @@
       if(brainState.history.length > 40){
         brainState.history.splice(0, brainState.history.length - 40);
       }
+      saveHistory();
     } catch(e){}
   }
   /* Panda is a live voice product. A reply must never claim it is
@@ -3689,7 +3693,7 @@
     var adapt = adaptContext(text, style);
     var payload = {
       message: text,
-      history: brainState.history.slice(-8),
+      history: brainState.history.slice(-24),
       name: currentUser ? currentUser.name : '',
       gender: currentUser ? (currentUser.gender || 'neutral') : 'neutral',
       style: style,
@@ -3724,7 +3728,7 @@
       full+=t; bubble.innerHTML=formatReply(full); scrollChat();
     }
     var lang=noteLanguage(text);
-    var payload={message:text,history:brainState.history.slice(-8),name:currentUser?currentUser.name:'',gender:currentUser?(currentUser.gender||'neutral'):'neutral',style:style,lang:lang};
+    var payload={message:text,history:brainState.history.slice(-24),name:currentUser?currentUser.name:'',gender:currentUser?(currentUser.gender||'neutral'):'neutral',style:style,lang:lang};
     var ctrl=window.AbortController?new AbortController():null;
     var timer=setTimeout(function(){ if(ctrl) try{ctrl.abort();}catch(e){} },25000);
     fetch('https://dorbar-play-api.vercel.app/api/index?action=chatstream',{method:'POST',mode:'cors',credentials:'omit',cache:'no-store',headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify(payload),signal:ctrl?ctrl.signal:undefined})
@@ -5795,7 +5799,7 @@
       var payload = {
         audio: base64,
         mime: cleanMime,
-        history: brainState.history.slice(-10),
+        history: brainState.history.slice(-24),
         name: currentUser ? currentUser.name : '',
         gender: currentUser ? (currentUser.gender || 'neutral') : 'neutral',
         voice: voiceGender,
@@ -6722,6 +6726,7 @@
       user.genderSource = 'inferred';
     }
     currentUser = user;
+    restoreHistory();
     saveDeviceProfile();
     applyUserToUi(user);
     loginScreen.classList.remove('on');
@@ -6750,6 +6755,7 @@
       agreedAt: profile.agreedAt,
       agreementVersion: profile.agreementVersion || 1
     };
+    restoreHistory();
     saveDeviceProfile();
     applyUserToUi(currentUser);
     pendingNameGreeting = true;

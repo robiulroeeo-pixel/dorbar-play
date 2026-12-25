@@ -1747,6 +1747,7 @@
       messages.removeChild(messages.firstElementChild);
     }
     scrollChat();
+    return div;
   }
   /* Typing indicator with a counter and a hard watchdog, so it can
      never stay stuck on screen whatever happens to a request. */
@@ -3688,7 +3689,7 @@
     var adapt = adaptContext(text, style);
     var payload = {
       message: text,
-      history: brainState.history.slice(-12),
+      history: brainState.history.slice(-8),
       name: currentUser ? currentUser.name : '',
       gender: currentUser ? (currentUser.gender || 'neutral') : 'neutral',
       style: style,
@@ -3717,24 +3718,48 @@
     var style = replyStyle(text, noteLanguage(text));
     showTyping('Panda ভাবছে');
     setPandaVideoState('working');
-    askPanda(text, function(){
-      if(typingLabel) typingLabel.textContent = 'আবার চেষ্টা করছি';
-    }).then(function(reply){
-      hideTyping();
+    var bubble=null, full='';
+    function onToken(t){
+      if(!bubble){ hideTyping(); bubble=addMsg('', 'panda'); }
+      full+=t; bubble.innerHTML=formatReply(full); scrollChat();
+    }
+    var lang=noteLanguage(text);
+    var payload={message:text,history:brainState.history.slice(-8),name:currentUser?currentUser.name:'',gender:currentUser?(currentUser.gender||'neutral'):'neutral',style:style,lang:lang};
+    var ctrl=window.AbortController?new AbortController():null;
+    var timer=setTimeout(function(){ if(ctrl) try{ctrl.abort();}catch(e){} },25000);
+    fetch('https://dorbar-play-api.vercel.app/api/index?action=chatstream',{method:'POST',mode:'cors',credentials:'omit',cache:'no-store',headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify(payload),signal:ctrl?ctrl.signal:undefined})
+    .then(function(res){
+      if(!res.ok || !res.body || !res.body.getReader) throw new Error('stream-'+res.status);
+      var reader=res.body.getReader(), dec=new TextDecoder();
+      function pump(){ return reader.read().then(function(r){
+        if(r.done) return;
+        onToken(dec.decode(r.value,{stream:true}));
+        return pump();
+      });}
+      return pump();
+    }).then(function(){
+      clearTimeout(timer);
+      if(!full.trim()) throw new Error('stream-empty');
       setPandaVideoState('idle');
-      if(typeof guardImageClaim === 'function' && guardImageClaim(reply, text, style)){
-        if(done) done(true);
-        return;
-      }
-      addMsg(reply, 'panda');
+      var reply=full.trim();
+      if(looksLikeTextOnlyClaim(reply)){ reply=TEXT_ONLY_LINE[style]||TEXT_ONLY_LINE.bn; if(bubble) bubble.innerHTML=formatReply(reply); }
+      noteHistory(text, reply);
+      if(typeof guardImageClaim==='function' && guardImageClaim(reply,text,style)){ if(bubble) bubble.remove(); }
       if(done) done(true);
     }).catch(function(){
+      clearTimeout(timer);
+      if(full.trim()){ setPandaVideoState('idle'); noteHistory(text,full.trim()); if(done)done(true); return; }
+      if(bubble) bubble.remove();
       hideTyping();
-      setPandaVideoState('idle');
-      addErrorMsg(API_ERROR[style] || API_ERROR.bn, style, function(retryDone){
-        deliverChat(text, retryDone);
+      askPanda(text,function(){ if(typingLabel) typingLabel.textContent='আবার চেষ্টা করছি'; }).then(function(reply){
+        hideTyping(); setPandaVideoState('idle');
+        if(typeof guardImageClaim==='function' && guardImageClaim(reply,text,style)){ if(done)done(true); return; }
+        addMsg(reply,'panda'); if(done)done(true);
+      }).catch(function(){
+        hideTyping(); setPandaVideoState('idle');
+        addErrorMsg(API_ERROR[style]||API_ERROR.bn,style,function(rd){ deliverChat(text,rd); });
+        if(done)done(false);
       });
-      if(done) done(false);
     });
   }
   function send(){

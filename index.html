@@ -6730,11 +6730,11 @@
     saveDeviceProfile();
     applyUserToUi(user);
     loginScreen.classList.remove('on');
-    showPandaVideo(chatAvatarEl, 'idle');
-    pendingNameGreeting = false;
-    var hello = 'হ্যালো, ' + user.name + '! আমি পান্ডা। বলো, আজ কী মজার কাজ করবো?';
-    addMsg(hello, 'panda');
-    setTimeout(function(){ chatInput.focus(); scrollChat(); }, 60);
+    /* Stay on main interface after login; greeting deferred until user opens Panda */
+    pendingNameGreeting = true;
+    if(typeof closeChat === 'function') closeChat();
+    document.body.style.overflow = '';
+    if(typeof toast === 'function') toast('স্বাগতম, ' + user.name + '!');
   }
   function restoreDeviceUser(){
     var profile = storageGet(PROFILE_KEY);
